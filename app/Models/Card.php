@@ -35,6 +35,10 @@ class Card extends Model
 
     public function getTimeSpentSecondsAttribute(): int
     {
+        if (array_key_exists('time_entries_sum_duration_seconds', $this->attributes)) {
+            return (int) ($this->attributes['time_entries_sum_duration_seconds'] ?? 0);
+        }
+
         return (int) $this->timeEntries()->sum('duration_seconds');
     }
 

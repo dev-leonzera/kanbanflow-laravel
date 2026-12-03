@@ -40,8 +40,6 @@ export const CardModal: React.FC<CardModalProps> = ({
     isOpen,
     onClose,
 }) => {
-    if (!isOpen) return null;
-
     const isExistingCard = !!card;
     // Se for um card existente, abre no modo visualização; se for novo card, abre em edição/criação
     const [isEditing, setIsEditing] = useState(!isExistingCard);
@@ -58,9 +56,9 @@ export const CardModal: React.FC<CardModalProps> = ({
         completeActiveCard,
     } = usePomodoro();
 
-    const isActiveInTimer = isExistingCard && activeCardId === card.id;
+    const isActiveInTimer = isExistingCard && card !== null && activeCardId === card.id;
     const isTimerTicking = isActiveInTimer && isRunning;
-    const isInQueue = isExistingCard && queueIds.includes(card.id);
+    const isInQueue = isExistingCard && card !== null && queueIds.includes(card.id);
 
     // Campos do formulário
     const [title, setTitle] = useState(card?.title || '');
@@ -133,6 +131,8 @@ export const CardModal: React.FC<CardModalProps> = ({
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen, isEditing, isExistingCard, onClose]);
+
+    if (!isOpen) return null;
 
     const KANBAN_COLORS = [
         { label: 'Padrão', hex: '' },

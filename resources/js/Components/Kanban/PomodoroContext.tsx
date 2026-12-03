@@ -274,6 +274,7 @@ export const PomodoroProvider: React.FC<PomodoroProviderProps> = ({
     const [pomodorosCompleted, setPomodorosCompleted] = useState<number>(0);
     const sessionSecondsElapsed = useRef<number>(0);
     const intervalRef = useRef<NodeJS.Timeout | null>(null);
+    const autoStartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const getModeDuration = (targetMode: PomodoroMode): number => {
         switch (targetMode) {
@@ -410,6 +411,10 @@ export const PomodoroProvider: React.FC<PomodoroProviderProps> = ({
     };
 
     const changeMode = (newMode: PomodoroMode, autoStart: boolean = false) => {
+        if (autoStartTimeoutRef.current) {
+            clearTimeout(autoStartTimeoutRef.current);
+            autoStartTimeoutRef.current = null;
+        }
         const duration = getModeDuration(newMode);
         setMode(newMode);
         setTimeLeft(duration);
@@ -423,14 +428,16 @@ export const PomodoroProvider: React.FC<PomodoroProviderProps> = ({
     };
 
     const togglePlay = () => {
-        setIsRunning((prev) => {
-            const next = !prev;
-            persistTimerState({ isRunning: next });
-            return next;
-        });
+        const next = !isRunning;
+        setIsRunning(next);
+        persistTimerState({ isRunning: next });
     };
 
     const resetTimer = () => {
+        if (autoStartTimeoutRef.current) {
+            clearTimeout(autoStartTimeoutRef.current);
+            autoStartTimeoutRef.current = null;
+        }
         setIsRunning(false);
         const duration = getModeDuration(mode);
         setTimeLeft(duration);
@@ -442,11 +449,9 @@ export const PomodoroProvider: React.FC<PomodoroProviderProps> = ({
     };
 
     const adjustTime = (secondsDelta: number) => {
-        setTimeLeft((prev) => {
-            const next = Math.max(10, prev + secondsDelta);
-            persistTimerState({ timeLeft: next });
-            return next;
-        });
+        const next = Math.max(10, timeLeft + secondsDelta);
+        setTimeLeft(next);
+        persistTimerState({ timeLeft: next });
     };
 
     const selectActiveCard = (card: Card | null) => {
@@ -561,14 +566,11 @@ export const PomodoroProvider: React.FC<PomodoroProviderProps> = ({
             sessionSecondsElapsed.current = 0;
         }
 
-        let nextId: number | null = null;
+        const remaining = queueIds.filter((id) => id !== activeCardId);
+        const nextId = remaining.length > 0 ? remaining[0] : null;
 
-        setQueueIds((prev) => {
-            const remaining = prev.filter((id) => id !== activeCardId);
-            nextId = remaining.length > 0 ? remaining[0] : null;
-            setActiveCardId(nextId);
-            return remaining;
-        });
+        setQueueIds(remaining);
+        setActiveCardId(nextId);
 
         // Se houver próximo cartão, automatiza seu início na esteira
         if (nextId) {
@@ -659,102 +661,111 @@ export const PomodoroProvider: React.FC<PomodoroProviderProps> = ({
         }
     };
 
-    // Loop do temporizador a cada 1 segundo
+    useEffect(() => {
+        return () => {
+            if (autoStartTimeoutRef.current) {
+                clearTimeout(autoStartTimeoutRef.current);
+            }
+        };
+    }, []);
+
+    // Loop do temporizador a cada 1 segundo (updaters estritamente puros)
     useEffect(() => {
         if (isRunning) {
             intervalRef.current = setInterval(() => {
                 sessionSecondsElapsed.current += 1;
 
                 if (mode === 'stopwatch') {
-                    setTimeLeft((prev) => {
-                        const next = prev + 1;
-                        persistTimerState({ timeLeft: next, isRunning: true });
-                        return next;
-                    });
+                    setTimeLeft((prev) => prev + 1);
                 } else {
-                    setTimeLeft((prev) => {
-                        if (prev <= 1) {
-                            setIsRunning(false);
-
-                            if (mode === 'pomodoro') {
-                                const newCompleted = pomodorosCompleted + 1;
-                                setPomodorosCompleted(newCompleted);
-
-                                if (activeCardId) {
-                                    saveTimeEntry(activeCardId, sessionSecondsElapsed.current);
-                                }
-                                sessionSecondsElapsed.current = 0;
-
-                                if (settings.soundEnabled) {
-                                    playAlarmSound('pomodoro_complete');
-                                }
-
-                                const isLongBreak = newCompleted % settings.longBreakInterval === 0;
-                                const nextMode: PomodoroMode = isLongBreak ? 'long_break' : 'short_break';
-
-                                if (settings.notificationsEnabled) {
-                                    sendDesktopNotification(
-                                        'Pomodoro Concluído!',
-                                        `Excelente foco! Hora da sua ${isLongBreak ? 'Pausa Longa' : 'Pausa Curta'}.`
-                                    );
-                                }
-
-                                persistTimerState({
-                                    mode: nextMode,
-                                    timeLeft: getModeDuration(nextMode),
-                                    isRunning: settings.autoStartBreaks,
-                                    pomodorosCompleted: newCompleted,
-                                });
-
-                                if (settings.autoStartBreaks) {
-                                    setTimeout(() => changeMode(nextMode, true), 300);
-                                } else {
-                                    changeMode(nextMode, false);
-                                }
-                            } else {
-                                if (settings.soundEnabled) {
-                                    playAlarmSound('break_complete');
-                                }
-
-                                if (settings.notificationsEnabled) {
-                                    sendDesktopNotification(
-                                        'Intervalo Finalizado!',
-                                        'Hora de retomar o foco e avançar na sua lista de tarefas.'
-                                    );
-                                }
-
-                                persistTimerState({
-                                    mode: 'pomodoro',
-                                    timeLeft: getModeDuration('pomodoro'),
-                                    isRunning: settings.autoStartPomodoros,
-                                });
-
-                                if (settings.autoStartPomodoros) {
-                                    setTimeout(() => changeMode('pomodoro', true), 300);
-                                } else {
-                                    changeMode('pomodoro', false);
-                                }
-                            }
-
-                            return 0;
-                        }
-
-                        const next = prev - 1;
-                        persistTimerState({ timeLeft: next, isRunning: true });
-                        return next;
-                    });
+                    setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
                 }
             }, 1000);
-        } else {
-            if (intervalRef.current) {
-                clearInterval(intervalRef.current);
-            }
+        } else if (intervalRef.current) {
+            clearInterval(intervalRef.current);
         }
 
         return () => {
             if (intervalRef.current) clearInterval(intervalRef.current);
         };
-    }, [isRunning, mode, activeCardId, settings, pomodorosCompleted]);
+    }, [isRunning, mode]);
+
+    // Persiste o tick atual no localStorage fora do updater de estado
+    useEffect(() => {
+        if (!isRunning) return;
+        if (mode !== 'stopwatch' && timeLeft === 0) return;
+
+        persistTimerState({ timeLeft, isRunning: true });
+    }, [timeLeft, isRunning, mode]);
+
+    // Trata conclusão do temporizador fora do updater de estado
+    useEffect(() => {
+        if (!isRunning || mode === 'stopwatch' || timeLeft > 0) return;
+
+        setIsRunning(false);
+
+        if (mode === 'pomodoro') {
+            const newCompleted = pomodorosCompleted + 1;
+            setPomodorosCompleted(newCompleted);
+
+            if (activeCardId) {
+                saveTimeEntry(activeCardId, sessionSecondsElapsed.current);
+            }
+            sessionSecondsElapsed.current = 0;
+
+            if (settings.soundEnabled) {
+                playAlarmSound('pomodoro_complete');
+            }
+
+            const isLongBreak = newCompleted % settings.longBreakInterval === 0;
+            const nextMode: PomodoroMode = isLongBreak ? 'long_break' : 'short_break';
+
+            if (settings.notificationsEnabled) {
+                sendDesktopNotification(
+                    'Pomodoro Concluído!',
+                    `Excelente foco! Hora da sua ${isLongBreak ? 'Pausa Longa' : 'Pausa Curta'}.`
+                );
+            }
+
+            persistTimerState({
+                mode: nextMode,
+                timeLeft: getModeDuration(nextMode),
+                isRunning: settings.autoStartBreaks,
+                pomodorosCompleted: newCompleted,
+            });
+
+            if (settings.autoStartBreaks) {
+                if (autoStartTimeoutRef.current) clearTimeout(autoStartTimeoutRef.current);
+                autoStartTimeoutRef.current = setTimeout(() => changeMode(nextMode, true), 300);
+            } else {
+                changeMode(nextMode, false);
+            }
+        } else {
+            if (settings.soundEnabled) {
+                playAlarmSound('break_complete');
+            }
+
+            if (settings.notificationsEnabled) {
+                sendDesktopNotification(
+                    'Intervalo Finalizado!',
+                    'Hora de retomar o foco e avançar na sua lista de tarefas.'
+                );
+            }
+
+            persistTimerState({
+                mode: 'pomodoro',
+                timeLeft: getModeDuration('pomodoro'),
+                isRunning: settings.autoStartPomodoros,
+            });
+
+            if (settings.autoStartPomodoros) {
+                if (autoStartTimeoutRef.current) clearTimeout(autoStartTimeoutRef.current);
+                autoStartTimeoutRef.current = setTimeout(() => changeMode('pomodoro', true), 300);
+            } else {
+                changeMode('pomodoro', false);
+            }
+        }
+    }, [timeLeft, isRunning, mode, activeCardId, settings, pomodorosCompleted]);
 
     // Listener para quando o cartão ativo for movido para a Coluna de Conclusão da Esteira
     useEffect(() => {

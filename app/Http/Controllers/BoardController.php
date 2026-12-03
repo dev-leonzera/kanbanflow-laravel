@@ -10,6 +10,7 @@ use App\Models\Subtask;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -38,8 +39,10 @@ class BoardController extends Controller
         }
 
         $activeBoardQuery = Board::with([
-            'columns.cards.subtasks',
-            'columns.cards.labels',
+            'columns.cards' => function ($query): void {
+                $query->with(['subtasks', 'labels'])
+                    ->withSum('timeEntries', 'duration_seconds');
+            },
             'labels',
         ])->where('user_id', $user->id);
 
@@ -107,9 +110,9 @@ class BoardController extends Controller
             'color' => 'nullable|string|max:7',
             'due_date' => 'nullable|date',
             'estimate_minutes' => 'nullable|integer|min:0',
-            'label_ids' => 'nullable|array',
-            'label_ids.*' => 'exists:labels,id',
-            'subtasks' => 'nullable|array',
+            'label_ids' => ['nullable', 'array'],
+            'label_ids.*' => ['integer', 'distinct', 'exists:labels,id'],
+            'subtasks' => ['nullable', 'array', 'max:100'],
         ]);
 
         $column = Column::with('board')->findOrFail($validated['column_id']);
@@ -117,42 +120,70 @@ class BoardController extends Controller
             abort(403);
         }
 
-        $highestOrder = Card::where('column_id', $column->id)->max('order_position') ?? -1;
-
-        $card = Card::create([
-            'column_id' => $column->id,
-            'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
-            'priority' => $validated['priority'] ?? 'medium',
-            'color' => $validated['color'] ?? null,
-            'due_date' => $validated['due_date'] ?? null,
-            'estimate_minutes' => $validated['estimate_minutes'] ?? null,
-            'order_position' => $highestOrder + 1,
-        ]);
-
-        if (!empty($validated['label_ids'])) {
+        $labelIds = $validated['label_ids'] ?? [];
+        if (! empty($labelIds)) {
             $boardLabelsCount = Label::where('board_id', $column->board_id)
-                ->whereIn('id', $validated['label_ids'])
+                ->whereIn('id', $labelIds)
                 ->count();
-            if ($boardLabelsCount !== count($validated['label_ids'])) {
+            if ($boardLabelsCount !== count($labelIds)) {
                 abort(403);
             }
-            $card->labels()->sync($validated['label_ids']);
         }
 
-        if (!empty($validated['subtasks'])) {
-            foreach ($validated['subtasks'] as $index => $subtaskData) {
-                $subtaskTitle = is_array($subtaskData) ? ($subtaskData['title'] ?? '') : (string) $subtaskData;
-                $trimmed = trim($subtaskTitle);
-                if ($trimmed !== '') {
-                    $card->subtasks()->create([
-                        'title' => $trimmed,
-                        'is_completed' => false,
-                        'order_position' => $index,
+        $subtaskTitles = [];
+        if (! empty($validated['subtasks'])) {
+            foreach (array_values($validated['subtasks']) as $index => $subtaskData) {
+                $rawTitle = is_array($subtaskData) ? ($subtaskData['title'] ?? null) : $subtaskData;
+
+                if ($rawTitle === null) {
+                    continue;
+                }
+
+                if (! is_string($rawTitle)) {
+                    throw ValidationException::withMessages([
+                        "subtasks.{$index}" => 'O título da subtarefa deve ser um texto válido.',
                     ]);
+                }
+
+                $trimmed = trim($rawTitle);
+                if (mb_strlen($trimmed) > 255) {
+                    throw ValidationException::withMessages([
+                        "subtasks.{$index}" => 'O título da subtarefa não pode ultrapassar 255 caracteres.',
+                    ]);
+                }
+
+                if ($trimmed !== '') {
+                    $subtaskTitles[] = $trimmed;
                 }
             }
         }
+
+        DB::transaction(function () use ($column, $validated, $labelIds, $subtaskTitles): void {
+            $highestOrder = Card::where('column_id', $column->id)->max('order_position') ?? -1;
+
+            $card = Card::create([
+                'column_id' => $column->id,
+                'title' => $validated['title'],
+                'description' => $validated['description'] ?? null,
+                'priority' => $validated['priority'] ?? 'medium',
+                'color' => $validated['color'] ?? null,
+                'due_date' => $validated['due_date'] ?? null,
+                'estimate_minutes' => $validated['estimate_minutes'] ?? null,
+                'order_position' => $highestOrder + 1,
+            ]);
+
+            if (! empty($labelIds)) {
+                $card->labels()->sync($labelIds);
+            }
+
+            foreach (array_values($subtaskTitles) as $index => $subtaskTitle) {
+                $card->subtasks()->create([
+                    'title' => $subtaskTitle,
+                    'is_completed' => false,
+                    'order_position' => $index,
+                ]);
+            }
+        });
 
         return redirect()->back();
     }
@@ -172,8 +203,8 @@ class BoardController extends Controller
             'color' => 'nullable|string|max:7',
             'due_date' => 'nullable|date',
             'estimate_minutes' => 'nullable|integer|min:0',
-            'label_ids' => 'nullable|array',
-            'label_ids.*' => 'exists:labels,id',
+            'label_ids' => ['nullable', 'array'],
+            'label_ids.*' => ['integer', 'distinct', 'exists:labels,id'],
         ]);
 
         if (isset($validated['column_id']) && (int) $validated['column_id'] !== (int) $card->column_id) {
@@ -181,24 +212,33 @@ class BoardController extends Controller
             if ($newColumn->board_id !== $card->column->board_id) {
                 abort(403);
             }
-            $highestOrder = Card::where('column_id', $newColumn->id)->max('order_position') ?? -1;
-            $validated['order_position'] = $highestOrder + 1;
         }
 
-        $card->update($validated);
+        $hasLabelIds = array_key_exists('label_ids', $validated);
+        $labelIds = $validated['label_ids'] ?? [];
+        unset($validated['label_ids']);
 
-        if ($request->has('label_ids')) {
-            $labelIds = $request->input('label_ids', []);
-            if (!empty($labelIds)) {
-                $boardLabelsCount = Label::where('board_id', $card->column->board_id)
-                    ->whereIn('id', $labelIds)
-                    ->count();
-                if ($boardLabelsCount !== count($labelIds)) {
-                    abort(403);
-                }
+        if ($hasLabelIds && ! empty($labelIds)) {
+            $boardLabelsCount = Label::where('board_id', $card->column->board_id)
+                ->whereIn('id', $labelIds)
+                ->count();
+            if ($boardLabelsCount !== count($labelIds)) {
+                abort(403);
             }
-            $card->labels()->sync($labelIds);
         }
+
+        DB::transaction(function () use ($card, $validated, $hasLabelIds, $labelIds): void {
+            if (isset($validated['column_id']) && (int) $validated['column_id'] !== (int) $card->column_id) {
+                $highestOrder = Card::where('column_id', $validated['column_id'])->max('order_position') ?? -1;
+                $validated['order_position'] = $highestOrder + 1;
+            }
+
+            $card->update($validated);
+
+            if ($hasLabelIds) {
+                $card->labels()->sync($labelIds);
+            }
+        });
 
         return redirect()->back();
     }
@@ -250,10 +290,10 @@ class BoardController extends Controller
     public function reorderCards(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'column_id' => 'required|exists:columns,id',
-            'card_orders' => 'required|array',
-            'card_orders.*.id' => 'required|exists:cards,id',
-            'card_orders.*.order_position' => 'required|integer',
+            'column_id' => ['required', 'exists:columns,id'],
+            'card_orders' => ['required', 'array'],
+            'card_orders.*.id' => ['required', 'integer', 'distinct', 'exists:cards,id'],
+            'card_orders.*.order_position' => ['required', 'integer', 'min:0'],
         ]);
 
         $targetColumn = Column::with('board')->findOrFail($validated['column_id']);
@@ -261,18 +301,17 @@ class BoardController extends Controller
             abort(403);
         }
 
-        $user = $request->user();
         $cardIds = collect($validated['card_orders'])->pluck('id');
         $cardsCount = Card::whereIn('id', $cardIds)
-            ->whereHas('column.board', function ($q) use ($user) {
-                $q->where('user_id', $user->id);
+            ->whereHas('column', function ($q) use ($targetColumn): void {
+                $q->where('board_id', $targetColumn->board_id);
             })->count();
 
         if ($cardsCount !== count($validated['card_orders'])) {
             abort(403);
         }
 
-        DB::transaction(function () use ($validated, $targetColumn) {
+        DB::transaction(function () use ($validated, $targetColumn): void {
             foreach ($validated['card_orders'] as $item) {
                 Card::where('id', $item['id'])->update([
                     'column_id' => $targetColumn->id,
@@ -443,9 +482,9 @@ class BoardController extends Controller
         }
 
         $validated = $request->validate([
-            'column_orders' => 'required|array',
-            'column_orders.*.id' => 'required|exists:columns,id',
-            'column_orders.*.order_position' => 'required|integer',
+            'column_orders' => ['required', 'array'],
+            'column_orders.*.id' => ['required', 'integer', 'distinct', 'exists:columns,id'],
+            'column_orders.*.order_position' => ['required', 'integer', 'min:0'],
         ]);
 
         $colIds = collect($validated['column_orders'])->pluck('id');

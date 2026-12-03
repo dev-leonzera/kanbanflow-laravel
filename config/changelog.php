@@ -11,7 +11,7 @@ return [
     | em seu primeiro login ou acesso pós-atualização.
     |
     */
-    'current_version' => 'v1.5.0',
+    'current_version' => 'v1.5.1',
 
     /*
     |--------------------------------------------------------------------------
@@ -23,6 +23,29 @@ return [
     |
     */
     'releases' => [
+        [
+            'version' => 'v1.5.1',
+            'date' => '2026-12-02',
+            'title' => 'Estabilização Crítica, Performance e Segurança',
+            'summary' => 'Correções prioritárias de estabilidade nos modais e no temporizador Pomodoro, eliminação de consultas N+1 e reforço transacional no backend.',
+            'items' => [
+                [
+                    'type' => 'fix',
+                    'title' => 'Estabilidade nos Modais e Fila Pomodoro',
+                    'description' => 'Corrigida a ordem de hooks nos modais de cartão e changelog e removidos efeitos colaterais de atualizações de estado no timer e avanço da fila.',
+                ],
+                [
+                    'type' => 'fix',
+                    'title' => 'Eliminação de N+1 e Transações em Cartões',
+                    'description' => 'Tempo registrado por cartão agora é agregado em lote no carregamento do quadro; criação, atualização e reordenação de cartões passam a validar posse e integridade de forma transacional.',
+                ],
+                [
+                    'type' => 'fix',
+                    'title' => 'Deduplicação Exata em Alertas de Prazo',
+                    'description' => 'Verificação diária de prazos atualizada para consulta JSON exata e processamento em lotes, evitando colisões entre IDs de cartões.',
+                ],
+            ],
+        ],
         [
             'version' => 'v1.5.0',
             'date' => '2026-10-30',

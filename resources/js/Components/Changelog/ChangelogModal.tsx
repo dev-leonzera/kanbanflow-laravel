@@ -26,12 +26,10 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({
     changelogData,
     isAutomaticPrompt = false,
 }) => {
-    if (!isOpen || !changelogData) return null;
-
-    const releases = changelogData.all_releases || [];
-    const latestRelease = changelogData.latest_release || releases[0];
+    const releases = changelogData?.all_releases || [];
+    const latestRelease = changelogData?.latest_release || releases[0];
     const [selectedVersion, setSelectedVersion] = useState<string>(
-        latestRelease?.version || changelogData.current_version
+        latestRelease?.version || changelogData?.current_version || ''
     );
 
     const activeRelease: ReleaseNote | undefined =
@@ -62,6 +60,8 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen]);
+
+    if (!isOpen || !changelogData) return null;
 
     const getItemBadge = (type: string) => {
         switch (type) {
