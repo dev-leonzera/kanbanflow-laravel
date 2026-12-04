@@ -5,7 +5,6 @@ import {
     Plus,
     MoreHorizontal,
     Trash2,
-    Clock,
     AlertTriangle,
     ArrowLeft,
     ArrowRight,
@@ -53,14 +52,28 @@ export const ColumnComponent: React.FC<ColumnProps> = ({
 
     const cardIds = useMemo(() => (column.cards || []).map((c) => c.id), [column.cards]);
 
-    // Soma total de estimativa da coluna
-    const totalEstimateMinutes =
-        column.cards?.reduce((acc, c) => acc + (c.estimate_minutes || 0), 0) || 0;
-    const totalSpentMinutes =
-        column.cards?.reduce(
-            (acc, c) => acc + Math.round((c.time_spent_seconds || 0) / 60),
-            0
-        ) || 0;
+    // Alinhado com app/Console/Commands/CheckCardDeadlines.php
+    const isCompletedColumn = useMemo(() => {
+        const normalized = (column.title || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim()
+            .toLowerCase();
+        return [
+            'concluido',
+            'concluida',
+            'concluidos',
+            'concluidas',
+            'finalizado',
+            'finalizada',
+            'finalizados',
+            'finalizadas',
+            'done',
+            'completed',
+            'feito',
+            'pronto',
+        ].includes(normalized);
+    }, [column.title]);
 
     const handleDeleteColumn = () => {
         if (confirm(`Excluir a coluna "${column.title}" e todos os seus cartões?`)) {
@@ -70,8 +83,8 @@ export const ColumnComponent: React.FC<ColumnProps> = ({
 
     return (
         <div
-            className={`flex flex-col w-full rounded-lg bg-slate-900/50 border transition-all duration-150 max-h-[calc(100vh-160px)] md:max-h-[calc(100vh-140px)] shadow-xs ${
-                isWipExceeded ? 'border-rose-500/40 bg-rose-950/10' : 'border-slate-800/80'
+            className={`flex flex-col w-full rounded-md bg-slate-900/70 border transition-colors duration-150 max-h-[calc(100vh-160px)] md:max-h-[calc(100vh-140px)] ${
+                isWipExceeded ? 'border-rose-500/40 bg-rose-950/10' : 'border-slate-800'
             }`}
         >
             {/* Header da Coluna */}
@@ -113,42 +126,7 @@ export const ColumnComponent: React.FC<ColumnProps> = ({
                     </span>
                 </div>
 
-                <div className="relative flex items-center gap-1 shrink-0">
-                    {/* Botões diretos no cabeçalho: trocar de lado (< e >) */}
-                    <div className="flex items-center rounded border border-slate-800 bg-slate-950/70 shadow-xs">
-                        <button
-                            type="button"
-                            disabled={isFirst}
-                            onClick={onMoveLeft}
-                            className="p-1 text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-20 disabled:hover:bg-transparent disabled:hover:text-slate-400 transition-colors rounded-l"
-                            title="Mover coluna para a esquerda"
-                        >
-                            <ArrowLeft className="w-3 h-3" />
-                        </button>
-                        <div className="w-[1px] h-3 bg-slate-800" />
-                        <button
-                            type="button"
-                            disabled={isLast}
-                            onClick={onMoveRight}
-                            className="p-1 text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-20 disabled:hover:bg-transparent disabled:hover:text-slate-400 transition-colors rounded-r"
-                            title="Mover coluna para a direita"
-                        >
-                            <ArrowRight className="w-3 h-3" />
-                        </button>
-                    </div>
-
-                    {/* Totalizador de tempo da coluna */}
-                    {(totalEstimateMinutes > 0 || totalSpentMinutes > 0) && (
-                        <span
-                            className="text-[10px] font-mono text-slate-500 hidden sm:flex items-center gap-0.5 px-1 bg-slate-800/50 rounded"
-                            title={`Tempo total na coluna: ${totalSpentMinutes}m gastos / ${totalEstimateMinutes}m estimados`}
-                        >
-                            <Clock className="w-2.5 h-2.5 text-slate-500" />
-                            {totalSpentMinutes}m
-                            {totalEstimateMinutes > 0 ? `/${totalEstimateMinutes}m` : ''}
-                        </span>
-                    )}
-
+                <div className="relative flex items-center gap-0.5 shrink-0">
                     <button
                         type="button"
                         onClick={() => onAddCard(column.id)}
@@ -245,6 +223,7 @@ export const ColumnComponent: React.FC<ColumnProps> = ({
                                 key={card.id}
                                 card={card}
                                 allColumns={allColumns}
+                                isCompletedColumn={isCompletedColumn}
                                 onEdit={onEditCard}
                             />
                         ))

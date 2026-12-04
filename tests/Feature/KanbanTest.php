@@ -6,6 +6,7 @@ use App\Models\Board;
 use App\Models\Card;
 use App\Models\Column;
 use App\Models\Label;
+use App\Models\Subtask;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -129,6 +130,54 @@ class KanbanTest extends TestCase
             ],
         ]);
         $reorderResponse->assertForbidden();
+    }
+
+    public function test_user_can_update_subtask_and_cannot_update_others_subtask(): void
+    {
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+
+        $board = Board::create(['user_id' => $owner->id, 'title' => 'Owner Board']);
+        $column = Column::create(['board_id' => $board->id, 'title' => 'A Fazer', 'order_position' => 0]);
+        $card = Card::create(['column_id' => $column->id, 'title' => 'Card 1', 'order_position' => 0]);
+        $subtask = Subtask::create([
+            'card_id' => $card->id,
+            'title' => 'Título original',
+            'is_completed' => false,
+            'order_position' => 0,
+        ]);
+
+        // Dono atualiza subtarefa com sucesso (com trim)
+        $response = $this->actingAs($owner)->put(route('subtasks.update', $subtask), [
+            'title' => '  Título atualizado  ',
+        ]);
+        $response->assertRedirect();
+        $this->assertDatabaseHas('subtasks', [
+            'id' => $subtask->id,
+            'title' => 'Título atualizado',
+        ]);
+
+        // Validação: título vazio falha
+        $emptyResponse = $this->actingAs($owner)->put(route('subtasks.update', $subtask), [
+            'title' => '   ',
+        ]);
+        $emptyResponse->assertSessionHasErrors('title');
+
+        // Validação: título acima de 255 caracteres falha
+        $tooLongResponse = $this->actingAs($owner)->put(route('subtasks.update', $subtask), [
+            'title' => str_repeat('a', 256),
+        ]);
+        $tooLongResponse->assertSessionHasErrors('title');
+
+        // Outro usuário recebe 403
+        $forbiddenResponse = $this->actingAs($otherUser)->put(route('subtasks.update', $subtask), [
+            'title' => 'Tentativa indevida',
+        ]);
+        $forbiddenResponse->assertForbidden();
+        $this->assertDatabaseHas('subtasks', [
+            'id' => $subtask->id,
+            'title' => 'Título atualizado',
+        ]);
     }
 }
 

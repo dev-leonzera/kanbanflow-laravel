@@ -11,7 +11,7 @@ return [
     | em seu primeiro login ou acesso pós-atualização.
     |
     */
-    'current_version' => 'v1.5.1',
+    'current_version' => 'v1.5.2',
 
     /*
     |--------------------------------------------------------------------------
@@ -23,6 +23,34 @@ return [
     |
     */
     'releases' => [
+        [
+            'version' => 'v1.5.2',
+            'date' => '2026-12-03',
+            'title' => 'Refinamento Visual do Quadro e Edição de Subtarefas',
+            'summary' => 'Edição inline de subtarefas, limpeza visual nos cabeçalhos das colunas, remoção da etiqueta de expirado em cartões concluídos e redução de ruído no layout.',
+            'items' => [
+                [
+                    'type' => 'feature',
+                    'title' => 'Edição de Subtarefas',
+                    'description' => 'Agora é possível editar o título das subtarefas diretamente no modal do cartão (tanto no modo de visualização quanto de edição/criação), clicando no ícone de lápis ou com duplo clique.',
+                ],
+                [
+                    'type' => 'fix',
+                    'title' => 'Etiqueta de Expirado em Cartões Concluídos',
+                    'description' => 'Cartões posicionados na coluna "Concluído" não exibem mais o alerta visual de prazo expirado.',
+                ],
+                [
+                    'type' => 'improvement',
+                    'title' => 'Cabeçalho de Coluna Mais Limpo',
+                    'description' => 'Removido o contador totalizador de tempo e os controles duplicados de reordenação no topo das colunas.',
+                ],
+                [
+                    'type' => 'improvement',
+                    'title' => 'Polimento de Layout e Superfícies',
+                    'description' => 'Removidos elementos decorativos redundantes na barra superior, bordas vazias no rodapé de cartões sem metadados e transparências excessivas.',
+                ],
+            ],
+        ],
         [
             'version' => 'v1.5.1',
             'date' => '2026-12-02',

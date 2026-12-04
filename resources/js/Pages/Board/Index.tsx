@@ -532,7 +532,7 @@ export default function Index({ board, boards = [] }: BoardIndexProps) {
                                         });
                                     }
                                 }}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/60 whitespace-nowrap active:bg-slate-700"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800/80 text-slate-300 border border-slate-700/60 whitespace-nowrap active:bg-slate-700"
                             >
                                 <span
                                     className="w-2 h-2 rounded-full shrink-0"
@@ -581,7 +581,7 @@ export default function Index({ board, boards = [] }: BoardIndexProps) {
                             {isAddColumnOpen ? (
                                 <form
                                     onSubmit={handleCreateColumn}
-                                    className="rounded-lg border border-slate-800 bg-slate-900/80 p-3 space-y-3"
+                                    className="rounded-md border border-slate-800 bg-slate-900 p-3 space-y-3"
                                 >
                                     <h4 className="text-xs font-semibold uppercase text-slate-300 tracking-wider">
                                         Nova Coluna
@@ -622,7 +622,7 @@ export default function Index({ board, boards = [] }: BoardIndexProps) {
                             ) : (
                                 <button
                                     onClick={() => setIsAddColumnOpen(true)}
-                                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-800 bg-slate-900/30 py-3 text-xs font-medium text-slate-400 hover:border-slate-700 hover:bg-slate-900/60 hover:text-slate-200 transition-colors"
+                                    className="flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-slate-800 bg-slate-900/30 py-3 text-xs font-medium text-slate-400 hover:border-slate-700 hover:bg-slate-900/60 hover:text-slate-200 transition-colors"
                                 >
                                     <Plus className="w-4 h-4" />
                                     Adicionar Coluna

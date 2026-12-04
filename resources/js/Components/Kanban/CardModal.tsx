@@ -16,10 +16,138 @@ import {
     Pause,
     ListPlus,
     ListCheck,
+    Check,
 } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { DatePicker } from '@/Components/DatePicker';
 import { usePomodoro } from './PomodoroContext';
+
+interface SubtaskRowProps {
+    subtask: { id: number; title: string; is_completed: boolean };
+    isEditing: boolean;
+    editingTitle: string;
+    isSaving: boolean;
+    error: string | null;
+    compact?: boolean;
+    onEditingTitleChange: (value: string) => void;
+    onToggle: (id: number) => void;
+    onStartEdit: (subtask: { id: number; title: string }) => void;
+    onSaveEdit: (id: number) => void;
+    onCancelEdit: () => void;
+    onDelete: (id: number) => void;
+}
+
+const SubtaskRow: React.FC<SubtaskRowProps> = ({
+    subtask,
+    isEditing,
+    editingTitle,
+    isSaving,
+    error,
+    compact = false,
+    onEditingTitleChange,
+    onToggle,
+    onStartEdit,
+    onSaveEdit,
+    onCancelEdit,
+    onDelete,
+}) => (
+    <div
+        className={`flex flex-col gap-1 rounded bg-slate-950/60 border border-slate-800 text-xs hover:border-slate-700 transition-colors ${
+            compact ? 'px-2.5 py-1.5' : 'p-2'
+        }`}
+    >
+        <div className="flex items-center justify-between gap-2">
+            {isEditing ? (
+                <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <input
+                        type="text"
+                        autoFocus
+                        maxLength={255}
+                        disabled={isSaving}
+                        value={editingTitle}
+                        onChange={(e) => onEditingTitleChange(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onSaveEdit(subtask.id);
+                            } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onCancelEdit();
+                            }
+                        }}
+                        className={`flex-1 min-w-0 rounded border border-slate-600 bg-slate-900 px-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none disabled:opacity-50 ${
+                            compact ? 'py-0.5' : 'py-1'
+                        }`}
+                    />
+                    <button
+                        type="button"
+                        disabled={isSaving || !editingTitle.trim()}
+                        onClick={() => onSaveEdit(subtask.id)}
+                        className="p-1 rounded text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40 transition-colors"
+                        title="Salvar edição"
+                    >
+                        <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={onCancelEdit}
+                        className="p-1 rounded text-slate-400 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-40 transition-colors"
+                        title="Cancelar"
+                    >
+                        <X className="w-3.5 h-3.5" />
+                    </button>
+                </div>
+            ) : (
+                <>
+                    <div className={`flex items-center flex-1 min-w-0 select-none ${compact ? 'gap-2' : 'gap-2.5'}`}>
+                        <input
+                            type="checkbox"
+                            checked={subtask.is_completed}
+                            onChange={() => onToggle(subtask.id)}
+                            aria-label={`Marcar subtarefa "${subtask.title}"`}
+                            className={`rounded-xs border-slate-700 bg-slate-900 text-emerald-500 focus:ring-0 focus:ring-offset-0 cursor-pointer shrink-0 ${
+                                compact ? 'w-3.5 h-3.5' : 'w-4 h-4'
+                            }`}
+                        />
+                        <span
+                            onDoubleClick={() => onStartEdit(subtask)}
+                            className={`text-slate-200 truncate cursor-text flex-1 min-w-0 ${
+                                subtask.is_completed ? 'line-through text-slate-500' : ''
+                            }`}
+                            title="Clique duas vezes ou no lápis para editar"
+                        >
+                            {subtask.title}
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => onStartEdit(subtask)}
+                            className="text-slate-500 hover:text-slate-200 p-0.5 rounded transition-colors"
+                            title="Editar subtarefa"
+                        >
+                            <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => onDelete(subtask.id)}
+                            className="text-slate-500 hover:text-rose-400 p-0.5 rounded transition-colors"
+                            title="Excluir subtarefa"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                </>
+            )}
+        </div>
+        {isEditing && error && (
+            <p className="text-[11px] text-rose-400">{error}</p>
+        )}
+    </div>
+);
 
 interface CardModalProps {
     card: Card | null;
@@ -76,6 +204,10 @@ export const CardModal: React.FC<CardModalProps> = ({
         card?.labels?.map((l) => l.id) || []
     );
     const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+    const [editingSubtaskId, setEditingSubtaskId] = useState<number | null>(null);
+    const [editingSubtaskTitle, setEditingSubtaskTitle] = useState('');
+    const [isSavingSubtask, setIsSavingSubtask] = useState(false);
+    const [subtaskError, setSubtaskError] = useState<string | null>(null);
     const [pendingSubtasks, setPendingSubtasks] = useState<
         Array<{ id: number; title: string; is_completed: boolean }>
     >([]);
@@ -95,6 +227,10 @@ export const CardModal: React.FC<CardModalProps> = ({
 
         if (isNewlyOpened || isCardChanged) {
             setIsEditing(!card);
+            setEditingSubtaskId(null);
+            setEditingSubtaskTitle('');
+            setIsSavingSubtask(false);
+            setSubtaskError(null);
             setTitle(card?.title || '');
             setSelectedColumnId(card?.column_id || columnId || (columns[0]?.id ?? 0));
             setDescription(card?.description || '');
@@ -114,12 +250,18 @@ export const CardModal: React.FC<CardModalProps> = ({
         prevIsOpenRef.current = isOpen;
     }, [isOpen, card?.id, columnId]);
 
-    // Fecha o modal ao pressionar Escape
+    // Fecha o modal ao pressionar Escape (priorizando cancelar edição inline de subtarefa)
     useEffect(() => {
         if (!isOpen) return;
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
+                if (editingSubtaskId !== null) {
+                    setEditingSubtaskId(null);
+                    setEditingSubtaskTitle('');
+                    setSubtaskError(null);
+                    return;
+                }
                 if (isEditing && isExistingCard) {
                     setIsEditing(false);
                 } else {
@@ -130,7 +272,7 @@ export const CardModal: React.FC<CardModalProps> = ({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, isEditing, isExistingCard, onClose]);
+    }, [isOpen, isEditing, isExistingCard, editingSubtaskId, onClose]);
 
     if (!isOpen) return null;
 
@@ -251,6 +393,59 @@ export const CardModal: React.FC<CardModalProps> = ({
             setTimeout(() => {
                 subtaskInputRef.current?.focus();
             }, 50);
+        }
+    };
+
+    const handleStartEditSubtask = (subtask: { id: number; title: string }) => {
+        setEditingSubtaskId(subtask.id);
+        setEditingSubtaskTitle(subtask.title);
+        setSubtaskError(null);
+    };
+
+    const handleCancelEditSubtask = () => {
+        if (isSavingSubtask) return;
+        setEditingSubtaskId(null);
+        setEditingSubtaskTitle('');
+        setSubtaskError(null);
+    };
+
+    const handleSaveEditSubtask = (subtaskId: number) => {
+        if (isSavingSubtask) return;
+
+        const trimmed = editingSubtaskTitle.trim();
+        if (!trimmed) {
+            setSubtaskError('O título da subtarefa não pode ficar vazio.');
+            return;
+        }
+
+        if (isExistingCard && card) {
+            setIsSavingSubtask(true);
+            setSubtaskError(null);
+            router.put(
+                `/subtasks/${subtaskId}`,
+                { title: trimmed },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        setEditingSubtaskId(null);
+                        setEditingSubtaskTitle('');
+                        setSubtaskError(null);
+                    },
+                    onError: (errors) => {
+                        setSubtaskError(errors.title || 'Não foi possível salvar a subtarefa. Tente novamente.');
+                    },
+                    onFinish: () => {
+                        setIsSavingSubtask(false);
+                    },
+                }
+            );
+        } else {
+            setPendingSubtasks((prev) =>
+                prev.map((s) => (s.id === subtaskId ? { ...s, title: trimmed } : s))
+            );
+            setEditingSubtaskId(null);
+            setEditingSubtaskTitle('');
+            setSubtaskError(null);
         }
     };
 
@@ -623,34 +818,20 @@ export const CardModal: React.FC<CardModalProps> = ({
                             {/* Lista Interativa */}
                             <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                                 {currentSubtasks.map((st) => (
-                                    <div
+                                    <SubtaskRow
                                         key={st.id}
-                                        className="flex items-center justify-between gap-2.5 p-2 rounded bg-slate-950/60 border border-slate-800 text-xs hover:border-slate-700 transition-colors"
-                                    >
-                                        <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer select-none">
-                                            <input
-                                                type="checkbox"
-                                                checked={st.is_completed}
-                                                onChange={() => handleToggleSubtask(st.id)}
-                                                className="rounded-xs border-slate-700 bg-slate-900 text-emerald-500 focus:ring-0 focus:ring-offset-0 w-4 h-4 cursor-pointer"
-                                            />
-                                            <span
-                                                className={`text-slate-200 truncate ${
-                                                    st.is_completed ? 'line-through text-slate-500' : ''
-                                                }`}
-                                            >
-                                                {st.title}
-                                            </span>
-                                        </label>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDeleteSubtask(st.id)}
-                                            className="text-slate-500 hover:text-rose-400 p-0.5 rounded transition-colors"
-                                            title="Excluir subtarefa"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                    </div>
+                                        subtask={st}
+                                        isEditing={editingSubtaskId === st.id}
+                                        editingTitle={editingSubtaskTitle}
+                                        isSaving={isSavingSubtask}
+                                        error={subtaskError}
+                                        onEditingTitleChange={setEditingSubtaskTitle}
+                                        onToggle={handleToggleSubtask}
+                                        onStartEdit={handleStartEditSubtask}
+                                        onSaveEdit={handleSaveEditSubtask}
+                                        onCancelEdit={handleCancelEditSubtask}
+                                        onDelete={handleDeleteSubtask}
+                                    />
                                 ))}
                             </div>
 
@@ -942,34 +1123,21 @@ export const CardModal: React.FC<CardModalProps> = ({
                             {currentSubtasks.length > 0 && (
                                 <div className="space-y-1.5 mb-3 max-h-48 overflow-y-auto pr-1">
                                     {currentSubtasks.map((st) => (
-                                        <div
+                                        <SubtaskRow
                                             key={st.id}
-                                            className="flex items-center justify-between gap-2 rounded bg-slate-950/60 px-2.5 py-1.5 border border-slate-800/80 text-xs hover:border-slate-700/80 transition-colors"
-                                        >
-                                            <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer select-none">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={st.is_completed}
-                                                    onChange={() => handleToggleSubtask(st.id)}
-                                                    className="rounded-xs border-slate-700 bg-slate-900 text-emerald-500 focus:ring-0 focus:ring-offset-0 w-3.5 h-3.5 cursor-pointer"
-                                                />
-                                                <span
-                                                    className={`truncate text-slate-200 ${
-                                                        st.is_completed ? 'line-through text-slate-400' : ''
-                                                    }`}
-                                                >
-                                                    {st.title}
-                                                </span>
-                                            </label>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteSubtask(st.id)}
-                                                className="text-slate-400 hover:text-rose-400 p-0.5 rounded transition-colors"
-                                                title="Excluir subtarefa"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                        </div>
+                                            subtask={st}
+                                            isEditing={editingSubtaskId === st.id}
+                                            editingTitle={editingSubtaskTitle}
+                                            isSaving={isSavingSubtask}
+                                            error={subtaskError}
+                                            compact
+                                            onEditingTitleChange={setEditingSubtaskTitle}
+                                            onToggle={handleToggleSubtask}
+                                            onStartEdit={handleStartEditSubtask}
+                                            onSaveEdit={handleSaveEditSubtask}
+                                            onCancelEdit={handleCancelEditSubtask}
+                                            onDelete={handleDeleteSubtask}
+                                        />
                                     ))}
                                 </div>
                             )}

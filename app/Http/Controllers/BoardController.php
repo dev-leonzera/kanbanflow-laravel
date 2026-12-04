@@ -427,6 +427,24 @@ class BoardController extends Controller
         return redirect()->back();
     }
 
+    public function updateSubtask(Request $request, Subtask $subtask): RedirectResponse
+    {
+        $subtask->load('card.column.board');
+        if ($subtask->card->column->board->user_id !== $request->user()->id) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+        ]);
+
+        $subtask->update([
+            'title' => trim($validated['title']),
+        ]);
+
+        return redirect()->back();
+    }
+
     public function destroySubtask(Request $request, Subtask $subtask): RedirectResponse
     {
         $subtask->load('card.column.board');

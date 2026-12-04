@@ -20,6 +20,7 @@ import { usePomodoro } from './PomodoroContext';
 interface CardItemProps {
     card: Card;
     allColumns?: Column[];
+    isCompletedColumn?: boolean;
     isActiveInTimer?: boolean;
     isOverlay?: boolean;
     onEdit: (card: Card) => void;
@@ -29,6 +30,7 @@ interface CardItemProps {
 export const CardItem: React.FC<CardItemProps> = ({
     card,
     allColumns = [],
+    isCompletedColumn = false,
     isOverlay = false,
     onEdit,
 }) => {
@@ -120,6 +122,9 @@ export const CardItem: React.FC<CardItemProps> = ({
         const diffDays = Math.round((targetDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
         if (diffDays < 0) {
+            if (isCompletedColumn) {
+                return null;
+            }
             return {
                 label: `Expirado (${formatDate(dateStr)})`,
                 className: 'text-rose-400 bg-rose-950/40 border-rose-800/60 font-semibold',
@@ -202,11 +207,11 @@ export const CardItem: React.FC<CardItemProps> = ({
             {...attributes}
             {...listeners}
             onClick={() => onEdit(card)}
-            className={`group relative cursor-pointer rounded-md border p-3.5 sm:p-4 transition-all duration-150 shadow-xs ${
+            className={`group relative cursor-pointer rounded-md border p-3 transition-colors duration-150 ${
                 isActive
                     ? 'border-amber-500/60 bg-amber-950/15 ring-1 ring-amber-500/30'
-                    : 'border-slate-800 bg-slate-900/90 hover:border-slate-700 hover:bg-slate-900'
-            } ${isOverlay ? 'shadow-2xl ring-2 ring-amber-500/50 rotate-1 cursor-grabbing' : ''}`}
+                    : 'border-slate-800 bg-slate-900 hover:border-slate-700'
+            } ${isOverlay ? 'shadow-xl ring-1 ring-amber-500/50 cursor-grabbing' : ''}`}
         >
             {/* Header: Prioridade & Etiquetas & Botão de Timer Rápido & Fila & Mover */}
             <div className="flex items-center justify-between gap-1.5 mb-2">
@@ -244,8 +249,8 @@ export const CardItem: React.FC<CardItemProps> = ({
                         <span
                             className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border ${
                                 isTicking
-                                    ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 animate-pulse'
-                                    : 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                                    : 'bg-amber-500/15 text-amber-400 border-amber-500/40'
                             }`}
                             title={isTicking ? 'Pomodoro rodando agora!' : 'Pomodoro pausado'}
                         >
@@ -410,38 +415,42 @@ export const CardItem: React.FC<CardItemProps> = ({
             )}
 
             {/* Footer: Data de Entrega & Relação Tempo Gasto / Estimativa */}
-            <div className="mt-3 flex items-center justify-between pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
-                <div className="flex items-center gap-2">
-                    {card.due_date && (() => {
-                        const status = getDeadlineStatus(card.due_date);
-                        if (!status) return null;
-                        return (
-                            <span className={`inline-flex items-center gap-1 font-mono text-[10.5px] px-1.5 py-0.5 rounded border ${status.className}`}>
-                                <Calendar className="w-3 h-3" />
-                                {status.label}
-                            </span>
-                        );
-                    })()}
-                </div>
+            {(() => {
+                const deadlineStatus = card.due_date ? getDeadlineStatus(card.due_date) : null;
+                const hasTimeTracking = estimateMinutes > 0 || spentMinutes > 0;
+                if (!deadlineStatus && !hasTimeTracking) return null;
 
-                {/* Tempo Gasto / Estimativa */}
-                {(estimateMinutes > 0 || spentMinutes > 0) && (
-                    <span
-                        className={`flex items-center gap-1 font-mono text-[11px] px-1.5 py-0.5 rounded border ${
-                            isOverEstimate
-                                ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
-                                : 'bg-slate-800/80 border-slate-700/50 text-slate-300'
-                        }`}
-                        title={`Tempo gasto: ${spentMinutes}m | Estimativa: ${estimateMinutes}m`}
-                    >
-                        <Clock className="w-3 h-3 text-slate-400" />
-                        <span>{spentMinutes}m</span>
-                        {estimateMinutes > 0 && (
-                            <span className="text-slate-500">/ {estimateMinutes}m</span>
+                return (
+                    <div className="mt-2.5 flex items-center justify-between pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
+                        <div className="flex items-center gap-2">
+                            {deadlineStatus && (
+                                <span className={`inline-flex items-center gap-1 font-mono text-[10.5px] px-1.5 py-0.5 rounded border ${deadlineStatus.className}`}>
+                                    <Calendar className="w-3 h-3" />
+                                    {deadlineStatus.label}
+                                </span>
+                            )}
+                        </div>
+
+                        {/* Tempo Gasto / Estimativa */}
+                        {hasTimeTracking && (
+                            <span
+                                className={`flex items-center gap-1 font-mono text-[11px] px-1.5 py-0.5 rounded border ${
+                                    isOverEstimate
+                                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                                        : 'bg-slate-800/80 border-slate-700/50 text-slate-300'
+                                }`}
+                                title={`Tempo gasto: ${spentMinutes}m | Estimativa: ${estimateMinutes}m`}
+                            >
+                                <Clock className="w-3 h-3 text-slate-400" />
+                                <span>{spentMinutes}m</span>
+                                {estimateMinutes > 0 && (
+                                    <span className="text-slate-500">/ {estimateMinutes}m</span>
+                                )}
+                            </span>
                         )}
-                    </span>
-                )}
-            </div>
+                    </div>
+                );
+            })()}
         </div>
     );
 };

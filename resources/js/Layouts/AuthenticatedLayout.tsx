@@ -14,7 +14,7 @@ import {
     Plus,
     Flame,
     BarChart3,
-    Sparkles,
+    History,
 } from 'lucide-react';
 import { Board } from '@/types/kanban';
 import { PageProps } from '@/types';
@@ -80,8 +80,8 @@ export default function Authenticated({
 
     return (
         <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased w-full max-w-full overflow-x-hidden">
-            {/* Top Navigation Bar: Estilo KanbanFlow Original */}
-            <nav className="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-40 backdrop-blur-xs w-full max-w-full">
+            {/* Top Navigation Bar */}
+            <nav className="border-b border-slate-800 bg-slate-900 sticky top-0 z-40 w-full max-w-full">
                 <div className="px-4 sm:px-6 lg:px-8">
                     <div className="flex h-12 items-center justify-between">
                         {/* Lado Esquerdo: Logo + Seletor de Quadros/Projetos */}
@@ -153,16 +153,7 @@ export default function Authenticated({
                         </div>
 
                         {/* Lado Direito: Links de Acesso, Perfil do Usuário */}
-                        <div className="hidden sm:flex sm:items-center sm:gap-3">
-                            {/* Versão do App Desktop */}
-                            <div className="flex items-center gap-1 border-r border-slate-800 pr-3">
-                                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono text-slate-400 bg-slate-800/60 border border-slate-700/50">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                    KanbanFlow
-                                    <span className="text-slate-500">{APP_VERSION}</span>
-                                </span>
-                            </div>
-
+                        <div className="hidden sm:flex sm:items-center sm:gap-2.5">
                             {/* Menu de Notificações e Prazos */}
                             <NotificationMenu />
 
@@ -202,7 +193,7 @@ export default function Authenticated({
                                             className="flex w-full items-center justify-between px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
                                         >
                                             <span className="flex items-center gap-2">
-                                                <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+                                                <History className="w-3.5 h-3.5 text-slate-400" />
                                                 Novidades da Versão
                                             </span>
                                             <span className="font-mono text-[10px] text-sky-400 bg-sky-500/10 px-1.5 py-0.5 rounded border border-sky-500/20">
@@ -295,7 +286,7 @@ export default function Authenticated({
                                 className="flex w-full items-center justify-between px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 rounded transition-colors"
                             >
                                 <span className="flex items-center gap-2">
-                                    <Sparkles className="w-4 h-4 text-sky-400" />
+                                    <History className="w-4 h-4 text-slate-400" />
                                     Novidades da Versão
                                 </span>
                                 <span className="font-mono text-[10px] text-sky-400 bg-sky-500/10 px-1.5 py-0.5 rounded border border-sky-500/20">

@@ -34,6 +34,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/cards/{card}/time-entries', [BoardController::class, 'storeTimeEntry'])->name('cards.time_entries.store');
 
     Route::post('/cards/{card}/subtasks', [BoardController::class, 'storeSubtask'])->name('subtasks.store');
+    Route::put('/subtasks/{subtask}', [BoardController::class, 'updateSubtask'])->name('subtasks.update');
     Route::patch('/subtasks/{subtask}/toggle', [BoardController::class, 'toggleSubtask'])->name('subtasks.toggle');
     Route::delete('/subtasks/{subtask}', [BoardController::class, 'destroySubtask'])->name('subtasks.destroy');
 
