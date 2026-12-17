@@ -5,9 +5,10 @@ import { Board, Card, Column } from '@/types/kanban';
 import { ColumnComponent } from '@/Components/Kanban/ColumnComponent';
 import { CardItem } from '@/Components/Kanban/CardItem';
 import { CardModal } from '@/Components/Kanban/CardModal';
+import { ArchivedCardsModal } from '@/Components/Kanban/ArchivedCardsModal';
 import { PomodoroTimer } from '@/Components/Kanban/PomodoroTimer';
 import { PomodoroProvider } from '@/Components/Kanban/PomodoroContext';
-import { Plus, Search } from 'lucide-react';
+import { Archive, Plus, Search } from 'lucide-react';
 import {
     DndContext,
     DragOverlay,
@@ -34,6 +35,7 @@ import { CSS } from '@dnd-kit/utilities';
 interface BoardIndexProps {
     board: Board;
     boards?: Board[];
+    archivedCards?: Card[];
 }
 
 // Wrapper sortable para cada coluna do Kanban com alça dedicada
@@ -101,10 +103,11 @@ const SortableColumnItem: React.FC<SortableColumnProps> = ({
     );
 };
 
-export default function Index({ board, boards = [] }: BoardIndexProps) {
+export default function Index({ board, boards = [], archivedCards = [] }: BoardIndexProps) {
     const [columnsState, setColumnsState] = useState<Column[]>(board.columns || []);
     const [selectedCard, setSelectedCard] = useState<Card | null>(null);
     const [isCardModalOpen, setIsCardModalOpen] = useState(false);
+    const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [targetColumnId, setTargetColumnId] = useState<number | undefined>(undefined);
     const [searchQuery, setSearchQuery] = useState('');
     const [priorityFilter, setPriorityFilter] = useState<string>('all');
@@ -509,6 +512,22 @@ export default function Index({ board, boards = [] }: BoardIndexProps) {
                                     ))}
                                 </select>
                             </div>
+
+                            {/* Botão Histórico de Concluídos */}
+                            <button
+                                type="button"
+                                onClick={() => setIsHistoryOpen(true)}
+                                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 text-xs font-medium text-slate-300 hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 transition-colors"
+                                title="Abrir histórico de cartões concluídos"
+                            >
+                                <Archive className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>Histórico</span>
+                                {archivedCards.length > 0 && (
+                                    <span className="inline-flex items-center rounded-sm bg-slate-800 border border-slate-700 px-1.5 py-0.2 text-[10px] font-mono text-slate-300">
+                                        {archivedCards.length}
+                                    </span>
+                                )}
+                            </button>
                         </div>
                     </div>
                 }
@@ -664,6 +683,14 @@ export default function Index({ board, boards = [] }: BoardIndexProps) {
                     columns={board.columns || []}
                     boardId={board.id}
                     availableLabels={board.labels || []}
+                />
+
+                {/* Modal de Histórico de Concluídos / Arquivados */}
+                <ArchivedCardsModal
+                    show={isHistoryOpen}
+                    onClose={() => setIsHistoryOpen(false)}
+                    board={board}
+                    archivedCards={archivedCards}
                 />
             </AuthenticatedLayout>
         </PomodoroProvider>

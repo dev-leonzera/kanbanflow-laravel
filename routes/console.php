@@ -9,4 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('cards:check-deadlines')->everyTwoHours();
+Schedule::command('cards:archive-completed')->hourly();
 

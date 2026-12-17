@@ -16,6 +16,7 @@ Route::get('/', function () {
 Route::middleware(['auth'])->group(function () {
     Route::get('/board', [BoardController::class, 'index'])->name('board.index');
     Route::post('/boards', [BoardController::class, 'storeBoard'])->name('boards.store');
+    Route::patch('/boards/{board}/settings', [BoardController::class, 'updateBoardSettings'])->name('boards.settings.update');
     Route::delete('/boards/{board}', [BoardController::class, 'destroyBoard'])->name('boards.destroy');
     Route::get('/dashboard', function () {
         return redirect()->route('board.index');
@@ -24,6 +25,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/cards', [BoardController::class, 'storeCard'])->name('cards.store');
     Route::put('/cards/{card}', [BoardController::class, 'updateCard'])->name('cards.update');
     Route::patch('/cards/{card}/move', [BoardController::class, 'moveCard'])->name('cards.move');
+    Route::patch('/cards/{card}/restore', [BoardController::class, 'restoreCard'])->name('cards.restore');
     Route::delete('/cards/{card}', [BoardController::class, 'destroyCard'])->name('cards.destroy');
     Route::post('/cards/reorder', [BoardController::class, 'reorderCards'])->name('cards.reorder');
 

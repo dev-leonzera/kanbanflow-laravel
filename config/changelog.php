@@ -11,7 +11,7 @@ return [
     | em seu primeiro login ou acesso pós-atualização.
     |
     */
-    'current_version' => 'v1.5.2',
+    'current_version' => 'v1.6.0',
 
     /*
     |--------------------------------------------------------------------------
@@ -23,6 +23,29 @@ return [
     |
     */
     'releases' => [
+        [
+            'version' => 'v1.6.0',
+            'date' => '2026-12-16',
+            'title' => 'Auto-arquivamento e Histórico de Cartões Concluídos',
+            'summary' => 'Limpeza automática da coluna Concluído movendo cartões finalizados após o prazo configurado para um painel dedicado de Histórico com busca e restauração.',
+            'items' => [
+                [
+                    'type' => 'feature',
+                    'title' => 'Auto-arquivamento de Cartões Concluídos',
+                    'description' => 'Cartões em colunas de conclusão passam a registrar a data de conclusão e são arquivados automaticamente após 7 dias (ou conforme o prazo configurado no quadro).',
+                ],
+                [
+                    'type' => 'feature',
+                    'title' => 'Painel de Histórico com Busca e Restauração',
+                    'description' => 'Novo botão "Histórico" no cabeçalho do quadro abre a lista de cartões arquivados, permitindo filtrar por texto/etiqueta, restaurar de volta ao quadro ou excluir permanentemente.',
+                ],
+                [
+                    'type' => 'improvement',
+                    'title' => 'Prazo Configurável por Quadro',
+                    'description' => 'Cada quadro permite ajustar o prazo de auto-arquivamento (1, 3, 7, 14 ou 30 dias) ou desativar o comportamento diretamente pelo painel de Histórico.',
+                ],
+            ],
+        ],
         [
             'version' => 'v1.5.2',
             'date' => '2026-12-03',

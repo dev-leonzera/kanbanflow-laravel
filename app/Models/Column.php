@@ -11,6 +11,15 @@ class Column extends Model
 {
     use HasFactory;
 
+    public const COMPLETION_TITLES = [
+        'concluído',
+        'concluido',
+        'done',
+        'finalizado',
+        'feito',
+        'pronto',
+    ];
+
     protected $fillable = [
         'board_id',
         'title',
@@ -23,6 +32,11 @@ class Column extends Model
         'wip_limit' => 'integer',
         'order_position' => 'integer',
     ];
+
+    public function isCompletionColumn(): bool
+    {
+        return in_array(mb_strtolower(trim($this->title)), self::COMPLETION_TITLES, true);
+    }
 
     public function board(): BelongsTo
     {

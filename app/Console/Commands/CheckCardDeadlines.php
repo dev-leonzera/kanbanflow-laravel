@@ -38,6 +38,7 @@ class CheckCardDeadlines extends Command
         $notificationsSent = 0;
 
         Card::with(['column.board.user'])
+            ->whereNull('archived_at')
             ->whereNotNull('due_date')
             ->whereDate('due_date', '<=', $today->copy()->addDays($daysAhead))
             ->chunkById(200, function ($cards) use ($today, $daysAhead, &$notificationsSent): void {
@@ -48,8 +49,7 @@ class CheckCardDeadlines extends Command
                     }
 
                     // Ignora cartões que já estejam em colunas de conclusão
-                    $colTitle = mb_strtolower(trim($column->title));
-                    if (in_array($colTitle, ['concluído', 'concluido', 'done', 'finalizado', 'feito', 'pronto'], true)) {
+                    if ($column->isCompletionColumn()) {
                         continue;
                     }
 

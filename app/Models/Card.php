@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,12 +22,16 @@ class Card extends Model
         'order_position',
         'due_date',
         'estimate_minutes',
+        'completed_at',
+        'archived_at',
     ];
 
     protected $casts = [
         'order_position' => 'integer',
         'estimate_minutes' => 'integer',
         'due_date' => 'date:Y-m-d',
+        'completed_at' => 'datetime',
+        'archived_at' => 'datetime',
     ];
 
     protected $appends = [
@@ -60,5 +65,15 @@ class Card extends Model
     public function timeEntries(): HasMany
     {
         return $this->hasMany(TimeEntry::class);
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->whereNull('archived_at');
+    }
+
+    public function scopeArchived(Builder $query): Builder
+    {
+        return $query->whereNotNull('archived_at');
     }
 }

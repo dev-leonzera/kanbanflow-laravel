@@ -16,6 +16,11 @@ class Board extends Model
         'title',
         'description',
         'color_theme',
+        'auto_archive_days',
+    ];
+
+    protected $casts = [
+        'auto_archive_days' => 'integer',
     ];
 
     public function user(): BelongsTo

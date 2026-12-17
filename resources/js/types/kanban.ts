@@ -32,7 +32,14 @@ export interface Card {
     order_position: number;
     due_date: string | null;
     estimate_minutes: number | null;
+    completed_at?: string | null;
+    archived_at?: string | null;
     time_spent_seconds?: number;
+    column?: {
+        id: number;
+        title: string;
+        color: string | null;
+    };
     subtasks: Subtask[];
     labels: Label[];
 }
@@ -53,6 +60,7 @@ export interface Board {
     title: string;
     description: string | null;
     color_theme: string;
+    auto_archive_days?: number | null;
     columns: Column[];
     labels: Label[];
 }

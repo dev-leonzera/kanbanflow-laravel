@@ -7,6 +7,7 @@ use App\Models\Card;
 use App\Models\Column;
 use App\Models\Label;
 use App\Models\Subtask;
+use App\Services\CardArchiveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ use Inertia\Response;
 
 class BoardController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, CardArchiveService $archiveService): Response
     {
         $user = $request->user();
         $boardId = $request->query('board_id');
@@ -38,25 +39,44 @@ class BoardController extends Controller
             $boards = Board::where('user_id', $user->id)->get();
         }
 
-        $activeBoardQuery = Board::with([
-            'columns.cards' => function ($query): void {
-                $query->with(['subtasks', 'labels'])
-                    ->withSum('timeEntries', 'duration_seconds');
-            },
-            'labels',
-        ])->where('user_id', $user->id);
+        $boardQuery = Board::where('user_id', $user->id);
 
         if ($boardId) {
-            $board = (clone $activeBoardQuery)->where('id', $boardId)->first();
+            $board = (clone $boardQuery)->where('id', $boardId)->first();
         }
 
         if (empty($board)) {
-            $board = $activeBoardQuery->first();
+            $board = $boardQuery->first();
+        }
+
+        $archivedCards = collect();
+
+        if ($board) {
+            $archiveService->archiveCompletedCardsForBoard($board);
+
+            $board->load([
+                'columns.cards' => function ($query): void {
+                    $query->whereNull('archived_at')
+                        ->with(['subtasks', 'labels'])
+                        ->withSum('timeEntries', 'duration_seconds');
+                },
+                'labels',
+            ]);
+
+            $archivedCards = Card::whereHas('column', function ($query) use ($board): void {
+                $query->where('board_id', $board->id);
+            })
+                ->whereNotNull('archived_at')
+                ->with(['column:id,title,color', 'labels', 'subtasks'])
+                ->withSum('timeEntries', 'duration_seconds')
+                ->orderByDesc('archived_at')
+                ->get();
         }
 
         return Inertia::render('Board/Index', [
             'board' => $board,
             'boards' => $boards,
+            'archivedCards' => $archivedCards,
         ]);
     }
 
@@ -81,6 +101,23 @@ class BoardController extends Controller
         Column::create(['board_id' => $board->id, 'title' => 'Concluído', 'color' => '#10b981', 'order_position' => 2]);
 
         return redirect()->route('board.index', ['board_id' => $board->id]);
+    }
+
+    public function updateBoardSettings(Request $request, Board $board): RedirectResponse
+    {
+        if ($board->user_id !== $request->user()->id) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'auto_archive_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+        ]);
+
+        $board->update([
+            'auto_archive_days' => $validated['auto_archive_days'] ?? 0,
+        ]);
+
+        return redirect()->back();
     }
 
     public function destroyBoard(Request $request, Board $board): RedirectResponse
@@ -159,7 +196,9 @@ class BoardController extends Controller
         }
 
         DB::transaction(function () use ($column, $validated, $labelIds, $subtaskTitles): void {
-            $highestOrder = Card::where('column_id', $column->id)->max('order_position') ?? -1;
+            $highestOrder = Card::where('column_id', $column->id)
+                ->whereNull('archived_at')
+                ->max('order_position') ?? -1;
 
             $card = Card::create([
                 'column_id' => $column->id,
@@ -170,6 +209,7 @@ class BoardController extends Controller
                 'due_date' => $validated['due_date'] ?? null,
                 'estimate_minutes' => $validated['estimate_minutes'] ?? null,
                 'order_position' => $highestOrder + 1,
+                'completed_at' => $column->isCompletionColumn() ? now() : null,
             ]);
 
             if (! empty($labelIds)) {
@@ -207,6 +247,7 @@ class BoardController extends Controller
             'label_ids.*' => ['integer', 'distinct', 'exists:labels,id'],
         ]);
 
+        $newColumn = null;
         if (isset($validated['column_id']) && (int) $validated['column_id'] !== (int) $card->column_id) {
             $newColumn = Column::findOrFail($validated['column_id']);
             if ($newColumn->board_id !== $card->column->board_id) {
@@ -227,10 +268,13 @@ class BoardController extends Controller
             }
         }
 
-        DB::transaction(function () use ($card, $validated, $hasLabelIds, $labelIds): void {
-            if (isset($validated['column_id']) && (int) $validated['column_id'] !== (int) $card->column_id) {
-                $highestOrder = Card::where('column_id', $validated['column_id'])->max('order_position') ?? -1;
+        DB::transaction(function () use ($card, $validated, $hasLabelIds, $labelIds, $newColumn): void {
+            if ($newColumn !== null) {
+                $highestOrder = Card::where('column_id', $newColumn->id)
+                    ->whereNull('archived_at')
+                    ->max('order_position') ?? -1;
                 $validated['order_position'] = $highestOrder + 1;
+                $validated['completed_at'] = $newColumn->isCompletionColumn() ? now() : null;
             }
 
             $card->update($validated);
@@ -261,7 +305,9 @@ class BoardController extends Controller
         }
 
         if (!isset($validated['order_position'])) {
-            $highestOrder = Card::where('column_id', $targetColumn->id)->max('order_position') ?? -1;
+            $highestOrder = Card::where('column_id', $targetColumn->id)
+                ->whereNull('archived_at')
+                ->max('order_position') ?? -1;
             $orderPosition = $highestOrder + 1;
         } else {
             $orderPosition = (int) $validated['order_position'];
@@ -270,6 +316,29 @@ class BoardController extends Controller
         $card->update([
             'column_id' => $targetColumn->id,
             'order_position' => $orderPosition,
+            'completed_at' => $targetColumn->isCompletionColumn()
+                ? ($card->completed_at ?? now())
+                : null,
+        ]);
+
+        return redirect()->back();
+    }
+
+    public function restoreCard(Request $request, Card $card): RedirectResponse
+    {
+        $card->load('column.board');
+        if ($card->column->board->user_id !== $request->user()->id) {
+            abort(403);
+        }
+
+        $highestOrder = Card::where('column_id', $card->column_id)
+            ->whereNull('archived_at')
+            ->max('order_position') ?? -1;
+
+        $card->update([
+            'archived_at' => null,
+            'completed_at' => $card->column->isCompletionColumn() ? now() : null,
+            'order_position' => $highestOrder + 1,
         ]);
 
         return redirect()->back();
@@ -302,20 +371,30 @@ class BoardController extends Controller
         }
 
         $cardIds = collect($validated['card_orders'])->pluck('id');
-        $cardsCount = Card::whereIn('id', $cardIds)
+        $cards = Card::whereIn('id', $cardIds)
             ->whereHas('column', function ($q) use ($targetColumn): void {
                 $q->where('board_id', $targetColumn->board_id);
-            })->count();
+            })
+            ->get(['id', 'completed_at'])
+            ->keyBy('id');
 
-        if ($cardsCount !== count($validated['card_orders'])) {
+        if ($cards->count() !== count($validated['card_orders'])) {
             abort(403);
         }
 
-        DB::transaction(function () use ($validated, $targetColumn): void {
+        $isCompletionColumn = $targetColumn->isCompletionColumn();
+        $now = now();
+
+        DB::transaction(function () use ($validated, $targetColumn, $cards, $isCompletionColumn, $now): void {
             foreach ($validated['card_orders'] as $item) {
+                $existingCard = $cards->get($item['id']);
+
                 Card::where('id', $item['id'])->update([
                     'column_id' => $targetColumn->id,
                     'order_position' => $item['order_position'],
+                    'completed_at' => $isCompletionColumn
+                        ? ($existingCard?->completed_at ?? $now)
+                        : null,
                 ]);
             }
         });
