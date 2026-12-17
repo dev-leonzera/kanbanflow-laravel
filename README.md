@@ -39,6 +39,34 @@ composer require laravel/boost --dev
 php artisan boost:install
 ```
 
+## Deploy na Hostinger
+
+O workflow de deploy executa em pushes para `master` (inclusive merges) e
+também pode ser iniciado manualmente pelo GitHub Actions. Configure o ambiente
+`production` e seus secrets antes de fazer o merge do workflow:
+
+| Secret | Valor |
+| --- | --- |
+| `HOSTINGER_HOST` | Host ou endereço IPv4 do servidor SSH |
+| `HOSTINGER_PORT` | Porta SSH |
+| `HOSTINGER_USER` | Usuário SSH |
+| `HOSTINGER_SSH_KEY` | Chave privada SSH autorizada no servidor |
+| `HOSTINGER_KNOWN_HOSTS` | Linha do servidor para `known_hosts`, com a chave pública verificada por um canal confiável |
+| `HOSTINGER_DEPLOY_PATH` | Caminho absoluto da aplicação no servidor, sem espaços |
+
+O servidor precisa de SSH, `rsync`, Composer e PHP compatível com o projeto.
+A aplicação e seu `.env` já devem estar configurados; faça backup do banco antes
+do primeiro deploy. O diretório deve ser exclusivo da aplicação: a sincronização
+remove arquivos ausentes no repositório, exceto `.git`, `.env*`, `storage`,
+`vendor`, `bootstrap/cache`, `public/storage`, `public/hot` e bancos SQLite
+com extensão `.sqlite` ou `.db` em `database`. O clone Git existente não é
+atualizado: seus arquivos serão sincronizados sem atualizar o histórico local.
+
+O frontend é compilado no GitHub. Após a sincronização, o servidor instala as
+dependências de produção, executa `php artisan migrate --force` e atualiza os
+caches do Laravel. Falhas interrompem o deploy, mas não revertem arquivos ou
+migrations já aplicados.
+
 Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
 
 ## Contributing
