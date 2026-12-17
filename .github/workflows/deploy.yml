@@ -1,0 +1,84 @@
+name: Deploy Hostinger
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostinger-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_KEY"
+          test -n "$KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          HOST: ${{ secrets.HOSTINGER_HOST }}
+          PORT: ${{ secrets.HOSTINGER_PORT }}
+          USER: ${{ secrets.HOSTINGER_USER }}
+          DEPLOY_PATH: ${{ secrets.HOSTINGER_DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT >= 1 && PORT <= 65535 ))
+          [[ "$USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9._/-]+$ ]]
+          [[ "$DEPLOY_PATH" != / && "/${DEPLOY_PATH#/}/" != *"/../"* && "/${DEPLOY_PATH#/}/" != *"/./"* ]]
+
+          latest="$(git ls-remote origin refs/heads/master | cut -f1)"
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is already on master; skipping this deploy."
+            exit 0
+          fi
+
+          target="$USER@$HOST"
+          ssh_options=(-p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          ssh "${ssh_options[@]}" "$target" "test -f '$DEPLOY_PATH/.env' && test -f '$DEPLOY_PATH/artisan' && command -v php >/dev/null && command -v composer >/dev/null && command -v rsync >/dev/null"
+
+          export RSYNC_RSH="ssh -p $PORT -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          rsync -az --delete --delay-updates \
+            --exclude='/.git/' \
+            --exclude='/.env*' \
+            --exclude='/node_modules/' \
+            --exclude='/vendor/' \
+            --exclude='/storage/' \
+            --exclude='/bootstrap/cache/' \
+            --exclude='/public/storage' \
+            --exclude='/public/hot' \
+            --exclude='/database/*.sqlite*' \
+            --exclude='/database/*.db*' \
+            ./ "$target:$DEPLOY_PATH/"
+
+          ssh "${ssh_options[@]}" "$target" "cd '$DEPLOY_PATH' && composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader && php artisan migrate --force && php artisan optimize"
