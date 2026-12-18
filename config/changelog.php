@@ -11,7 +11,7 @@ return [
     | em seu primeiro login ou acesso pós-atualização.
     |
     */
-    'current_version' => 'v1.6.1',
+    'current_version' => 'v1.6.0',
 
     /*
     |--------------------------------------------------------------------------
@@ -23,19 +23,6 @@ return [
     |
     */
     'releases' => [
-        [
-            'version' => 'v1.6.1',
-            'date' => '2026-12-17',
-            'title' => 'Deploy Automatizado',
-            'summary' => 'Publicação automatizada da aplicação na Hostinger.',
-            'items' => [
-                [
-                    'type' => 'improvement',
-                    'title' => 'Deploy pela branch master',
-                    'description' => 'Atualizações publicadas na branch master passam a acionar o deploy e as migrations na Hostinger.',
-                ],
-            ],
-        ],
         [
             'version' => 'v1.6.0',
             'date' => '2026-12-16',
